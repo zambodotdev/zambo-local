@@ -3,10 +3,13 @@
 Verifiable receipts for local model calls.
 
 `zambo-local` is a small Python sidecar that sits next to a local model
-runtime (Ollama first) and writes an [AER-1](https://datatracker.ietf.org/doc/draft-zambo-aer1/)
+runtime (Ollama and LM Studio) and writes an [AER-1](https://datatracker.ietf.org/doc/draft-zambo-aer1/)
 receipt for every call: the exact model, the exact model digest the server
 reported, the exact request, and the exact response content, committed with
-SHA-256 so anyone can cold-check the record offline.
+SHA-256 so anyone can cold-check the record offline. A bench mode receipts
+a whole benchmark run in one record, and a proxy mode receipts the calls
+of clients that talk to Ollama themselves (Open WebUI, AnythingLLM, and
+anything else that takes an Ollama base URL).
 
 Local models are the one setup with no third-party record at all. A cloud
 API keeps logs for you. A model on your own machine leaves nothing behind
@@ -27,8 +30,9 @@ pip install zambo-local
 ```
 
 No dependencies beyond the Python standard library. Python 3.9 or newer.
-You also need a running Ollama server (`ollama serve`), which stays a
-separate install: zambo-local is a client of it, not a bundle.
+You also need a running local model server, which stays a separate
+install: Ollama (`ollama serve`) or LM Studio with its local server
+started. zambo-local is a client of it, not a bundle.
 
 ## Use
 
@@ -37,6 +41,9 @@ As a command line tool:
 ```bash
 zambo-local chat --model qwen2.5:0.5b --prompt "say hello in one line"
 zambo-local generate --model qwen2.5:0.5b --prompt "the capital of France is"
+zambo-local lmstudio-chat --model <identifier-from-/v1/models> --prompt "say hello"
+zambo-local bench --model qwen2.5:0.5b --dataset prompts.jsonl --hardware-class "laptop, cpu-only"
+zambo-local proxy --port 11435
 zambo-local list
 zambo-local verify <receipt-id>
 ```
@@ -59,8 +66,92 @@ Receipts are appended to an append-only JSONL store on your machine
 (default `~/.zambo-local/receipts.jsonl`; override with the
 `ZAMBO_LOCAL_STORE` environment variable or `--store`).
 
-Receipted calls are non-streaming: the wrapper sets `stream` to false, so
-the response content the receipt commits to is one exact, complete string.
+Receipted calls through the wrapper are non-streaming: the wrapper sets
+`stream` to false, so the response content the receipt commits to is one
+exact, complete string. The proxy (below) accepts streaming calls and
+commits to the assembled content.
+
+## LM Studio
+
+LM Studio's local server speaks an OpenAI-compatible API at
+`http://127.0.0.1:1234` by default. Start the server in LM Studio's
+Developer tab (or `lms server start`), then:
+
+```bash
+zambo-local lmstudio-chat --model <identifier> --prompt "say hello in one line"
+```
+
+The identifier is the exact `id` the server reports at `GET /v1/models`;
+pass the same string you would pass to the API. From Python:
+
+```python
+from zambo_local import ReceiptedLMStudio
+
+client = ReceiptedLMStudio()  # http://127.0.0.1:1234, default store
+response, receipt = client.chat(
+    "<identifier>",
+    [{"role": "user", "content": "say hello in one line"}],
+)
+```
+
+One difference from Ollama, stated plainly: LM Studio does not expose a
+weights manifest digest through its API. An LM Studio receipt therefore
+binds the model identifier exactly as the server reported it, and no
+digest. The receipt's negative record says so, and says the weights file
+was not hashed. If LM Studio's optional token authentication is on, set
+`ZAMBO_LOCAL_LMSTUDIO_TOKEN` and the wrapper sends it as a bearer token.
+
+## Benchmark runs
+
+`zambo-local bench` runs a prompt set against a local Ollama model and
+emits ONE receipt for the whole run. The dataset is a JSON Lines file;
+each line is a prompt string, or an object with a `prompt` and an
+optional `expected` output:
+
+```jsonl
+{"prompt": "Reply with exactly this word and nothing else: apple", "expected": "apple"}
+{"prompt": "Name one color in the rainbow."}
+```
+
+```bash
+zambo-local bench --model qwen2.5:0.5b --dataset prompts.jsonl \
+    --hardware-class "laptop, apple silicon, gpu"
+```
+
+The run receipt's committed payload binds the model digest the server
+reported, the dataset file's SHA-256 over its exact bytes, every item's
+input hash and output hash, every item's full output and expected text,
+and the score when expected outputs are provided (exact match after
+stripping surrounding whitespace; `zambo-local verify` recomputes every
+item hash, every match, and the score from the receipt alone). The
+hardware class is a label the operator supplies: it is committed in the
+payload and surfaced as producer-asserted context, and the negative
+record states that zambo-local did not measure the hardware. A score is
+a string-equality count, never a measure of answer quality, and the
+receipt says that too. `examples/` holds a real bench run, score 3 of
+4, with the miss left in.
+
+## The receipting proxy
+
+Some stacks call Ollama themselves and only take a base URL: Open WebUI,
+AnythingLLM, most agent frameworks. Run the proxy and point the client's
+Ollama base URL at it instead of at Ollama:
+
+```bash
+zambo-local proxy --port 11435    # forwards to Ollama at 127.0.0.1:11434
+```
+
+The proxy forwards every request and response untouched, and writes a
+receipt for each `/api/chat`, `/api/generate`, and
+`/v1/chat/completions` call (the last is Ollama's OpenAI-compatible
+route, the one several frameworks actually call; its receipts carry
+the tool name `openai_chat`), with the same bindings as the direct
+wrapper. Streaming calls are relayed chunk by chunk and the receipt
+commits to the assembled content. For non-streaming calls the receipt
+is written before the response is relayed. Every other path is
+forwarded with no receipt. Recipes for the common stacks are in
+[`docs/`](docs/): Ollama tool calling, Open WebUI, AnythingLLM, and
+CrewAI on local models.
 
 ## Verify, offline
 
@@ -123,7 +214,7 @@ mapping is:
 | `id` | Section 3, core | UUID for this record; sits outside the committed payload, as the draft specifies |
 | `receipt_schema_version` | Section 3, core | "0.4" |
 | `created_at` | Section 3, core | when the record was made, RFC 3339 with milliseconds, Z |
-| `tool` | Section 3, core | `{"name": "ollama_chat"` or `"ollama_generate"`, `"version"`: the zambo-local version, `"scope": "local"}` |
+| `tool` | Section 3, core | `{"name": "ollama_chat"`, `"ollama_generate"`, `"lmstudio_chat"`, `"openai_chat"` (the proxy's OpenAI-compatible route), or `"ollama_bench"`, `"version"`: the zambo-local version, `"scope": "local"}` |
 | `provenance_class` | Section 5 | "EXECUTED BY ZAMBO-LOCAL". Section 5 states the first class label names the recording system and another implementation substitutes its own name. The recording system here is zambo-local, not Zambo |
 | `canonical_bytes` | Section 4 | canonical base64 of the payload below |
 | `output_hash` | Section 4 | "sha256:" plus the SHA-256 of the decoded canonical bytes |
@@ -131,8 +222,9 @@ mapping is:
 | `input_hash` | Section 3.3 | "sha256:" plus the SHA-256 of the exact request body bytes. Published byte layout: the wrapper serializes the request payload once, with the canonical serialization, and sends exactly those bytes; a verifier reproduces the layout from the `inputs` member of the canonical payload with the same serialization |
 | `verification_status` | Section 3, core | "verified" at issuance; re-run `zambo-local verify` to check a stored record at any later time |
 | `steps` | producer member, as on Zambo's own receipts | one step per receipt: tool, status ("success" or "error"), `started_at`, `completed_at` |
-| `execution_context.model` | Section 3.2 | `{"name", "version", "digest"}`: the model name, the parameter size the server reported, and the manifest digest. Producer-asserted context, and the digest is also committed in the payload so the binding does not rest on assertion |
-| `execution_context.source` | Section 3.2 | "ollama at " plus the configured endpoint |
+| `execution_context.model` | Section 3.2 | `{"name", "version", "digest"}`: the model name, the parameter size the server reported, and the manifest digest. Producer-asserted context, and the digest is also committed in the payload so the binding does not rest on assertion. LM Studio receipts carry `{"name"}` only (no digest exists to report), plus `execution_context.model_reported_id` with the identifier exactly as `/v1/models` reported it |
+| `execution_context.source` | Section 3.2 | "ollama at " or "lm studio at " plus the configured endpoint; proxied calls add "(via the zambo-local proxy)" |
+| `execution_context.hardware` | Section 3.2, bench receipts only | `{"class": ...}`: the operator-supplied hardware label from `--hardware-class`. Producer-asserted; also committed in the bench payload |
 | `execution_context.framework` | Section 3.2 | `{"name": "zambo-local", "version": ...}` |
 | `negative_record` | Section 3.4 | `{"not_checked": [...], "not_run": [...]}`: output correctness, weights authenticity, server identity, sampling reproducibility, and the absence of a signature check, stated plainly |
 | `anchor` | optional, producer member | present only when the anchor leg ran; see below |
@@ -246,16 +338,19 @@ trial-expired). The leg is unit-tested against a local stub of the MCP
 endpoint speaking the same per-exchange protocol. Treat the live
 binding as untested until you have run it with your own active key.
 
-## Worked example
+## Worked examples
 
-`examples/` holds one full receipt and its verify output, so the whole
+`examples/` holds full receipts and their verify outputs, so the whole
 story can be cold-checked in two minutes:
 
 - `examples/example-receipt.json`: a receipt produced by this package.
 - `examples/verify-output.txt`: the output of
   `zambo-local verify examples/example-receipt.json`.
-- `examples/README.md`: which kind of run produced it (a real local
-  model run, or the labeled stub pipeline), stated plainly.
+- `examples/bench-prompts.jsonl`, `examples/bench-example-receipt.json`,
+  and `examples/bench-verify-output.txt`: a real benchmark run and its
+  verification, score included, miss included.
+- `examples/README.md`: which kind of run produced each artifact (a
+  real local model run, or the labeled stub pipeline), stated plainly.
 
 ## Development
 
@@ -265,8 +360,10 @@ python -m unittest discover -s tests
 
 The suite covers the canonical layer against the published AER-1 kit
 vectors, receipt construction, every tamper case that must fail
-verification, the full pipeline against a faithful local stub of the
-Ollama API, and the anchor leg against a stub MCP endpoint.
+verification, the full pipelines against faithful local stubs of the
+Ollama and LM Studio APIs, tool calling, the receipting proxy
+(including streamed calls), bench runs and their recomputation checks,
+and the anchor leg against a stub MCP endpoint.
 
 ## License
 

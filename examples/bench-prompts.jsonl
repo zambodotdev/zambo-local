@@ -1,0 +1,5 @@
+{"prompt": "Reply with exactly this word and nothing else: apple", "expected": "apple"}
+{"prompt": "What is 2 + 2? Reply with only the number.", "expected": "4"}
+{"prompt": "Translate the word 'house' into German. Reply with only the German word.", "expected": "Haus"}
+{"prompt": "Reply with exactly this text and nothing else: the record stands", "expected": "the record stands"}
+{"prompt": "Name one color in the rainbow."}

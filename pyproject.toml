@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "zambo-local"
-version = "0.1.1"
-description = "Verifiable AER-1 receipts for local model calls (Ollama): the exact model, its digest, the exact request, and the exact response, committed with SHA-256 and cold-checkable offline."
+version = "0.2.1"
+description = "Verifiable AER-1 receipts for local model calls (Ollama and LM Studio) and local benchmark runs: the exact model, its server-reported digest, the exact request, and the exact response, committed with SHA-256 and cold-checkable offline."
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
 authors = [
     { name = "Brennan Zambo" },
 ]
-keywords = ["aer-1", "receipts", "ollama", "local-models", "verification", "ai-agents"]
+keywords = ["aer-1", "receipts", "ollama", "lm-studio", "benchmarks", "local-models", "verification", "ai-agents"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",

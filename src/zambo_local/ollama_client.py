@@ -42,6 +42,10 @@ class OllamaHTTP:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
 
+    def _headers(self) -> dict:
+        """Request headers; subclasses (LM Studio) extend this hook."""
+        return {"Content-Type": "application/json"}
+
     def _request(self, method: str, path: str, body: bytes | None = None):
         parsed = urlparse(self.base_url)
         host = parsed.hostname or "127.0.0.1"
@@ -50,7 +54,7 @@ class OllamaHTTP:
             conn = http.client.HTTPSConnection(host, port, timeout=self.timeout)
         else:
             conn = http.client.HTTPConnection(host, port, timeout=self.timeout)
-        headers = {"Content-Type": "application/json"}
+        headers = self._headers()
         try:
             conn.request(method, path, body=body, headers=headers)
             response = conn.getresponse()
@@ -141,11 +145,26 @@ class ReceiptedOllama:
 
     # -- receipted calls ----------------------------------------------------
 
-    def chat(self, model: str, messages: list, options: dict | None = None):
-        """Run /api/chat and receipt it. Returns (response, receipt)."""
+    def chat(
+        self,
+        model: str,
+        messages: list,
+        options: dict | None = None,
+        tools: list | None = None,
+    ):
+        """Run /api/chat and receipt it. Returns (response, receipt).
+
+        When `tools` is given (Ollama's tool definitions for tool
+        calling), it rides in the request payload, so the receipt's
+        input commitment covers the exact tool definitions the model
+        was offered, and the response the receipt commits to includes
+        any tool_calls the model returned.
+        """
         payload: dict = {"model": model, "messages": messages, "stream": False}
         if options:
             payload["options"] = options
+        if tools:
+            payload["tools"] = tools
         return self._call("/api/chat", "ollama_chat", model, payload, _chat_output)
 
     def generate(self, model: str, prompt: str, options: dict | None = None,
@@ -213,6 +232,11 @@ class ReceiptedOllama:
 
 def _chat_output(response: dict):
     message = response.get("message") or {}
+    if message.get("tool_calls"):
+        # A tool-calling response carries its result in tool_calls, not
+        # in content. Commit to the full message so the recorded output
+        # is exactly what the model returned.
+        return message
     return message.get("content", "")
 
 

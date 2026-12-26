@@ -119,7 +119,11 @@ def input_hash_for(request_payload) -> str:
     return sha256_tag(canonical_json(request_payload))
 
 
-def default_negative_record(model_digest_known: bool, anchor_state: str) -> dict:
+def default_negative_record(
+    model_digest_known: bool,
+    anchor_state: str,
+    extra_not_checked: list | None = None,
+) -> dict:
     not_checked = [
         "output correctness: a receipt proves the saved result was not "
         "changed after the fact; it never proves the model's answer was right",
@@ -152,6 +156,8 @@ def default_negative_record(model_digest_known: bool, anchor_state: str) -> dict
         )
     # anchor_state == "attempted": the anchor member on the record itself
     # states the outcome, so no not_run entry is added.
+    if extra_not_checked:
+        not_checked.extend(extra_not_checked)
     return {"not_checked": not_checked, "not_run": not_run}
 
 
@@ -172,6 +178,8 @@ def build_receipt(
     framework_name: str = "zambo-local",
     framework_version: str = "",
     anchor_state: str = "off",
+    extra_context: dict | None = None,
+    extra_not_checked: list | None = None,
 ) -> dict:
     """Assemble a complete AER-1 receipt record for one local model call."""
     receipt_id = new_receipt_id()
@@ -206,6 +214,9 @@ def build_receipt(
         "name": framework_name,
         "version": framework_version,
     }
+    if extra_context:
+        for key, value in extra_context.items():
+            execution_context[key] = value
 
     receipt = {
         "id": receipt_id,
@@ -227,7 +238,9 @@ def build_receipt(
         ],
         "execution_context": execution_context,
         "negative_record": default_negative_record(
-            model_digest_known=bool(model_digest), anchor_state=anchor_state
+            model_digest_known=bool(model_digest),
+            anchor_state=anchor_state,
+            extra_not_checked=extra_not_checked,
         ),
     }
     receipt["metadata_hash"] = compute_metadata_hash(receipt)

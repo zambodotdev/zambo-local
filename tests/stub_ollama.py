@@ -63,6 +63,28 @@ class StubOllamaHandler(BaseHTTPRequestHandler):
         else:
             self._send_json({"error": "not found"}, status=404)
 
+    def _send_sse(self, objects, status=200):
+        parts = []
+        for obj in objects:
+            parts.append("data: " + json.dumps(obj) + "\n\n")
+        parts.append("data: [DONE]\n\n")
+        body = "".join(parts).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_ndjson(self, objects, status=200):
+        body = b"".join(
+            (json.dumps(obj) + "\n").encode("utf-8") for obj in objects
+        )
+        self.send_response(status)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
         payload = self._read_json()
         if self.path == "/api/show":
@@ -80,18 +102,73 @@ class StubOllamaHandler(BaseHTTPRequestHandler):
                     {"error": f"model '{payload.get('model')}' not found"}, status=404
                 )
                 return
+            messages = payload.get("messages", [])
             last = ""
-            for message in payload.get("messages", []):
+            for message in messages:
                 if message.get("role") == "user":
                     last = message.get("content", "")
+            if any(m.get("role") == "tool" for m in messages):
+                message = {
+                    "role": "assistant",
+                    "content": "stub final answer, using the tool result.",
+                }
+            elif payload.get("tools"):
+                tool = payload["tools"][0]
+                name = (tool.get("function") or {}).get("name", "stub_tool")
+                message = {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "function": {
+                                "name": name,
+                                "arguments": {"query": last},
+                            }
+                        }
+                    ],
+                }
+            else:
+                message = {
+                    "role": "assistant",
+                    "content": f"stub answer: I received your message about '{last}'.",
+                }
+            if payload.get("stream"):
+                content = message.get("content", "")
+                chunks = [
+                    {
+                        "model": STUB_MODEL,
+                        "created_at": "2026-12-26T00:00:01Z",
+                        "message": {"role": "assistant", "content": content[:5]},
+                        "done": False,
+                    },
+                    {
+                        "model": STUB_MODEL,
+                        "created_at": "2026-12-26T00:00:01Z",
+                        "message": {"role": "assistant", "content": content[5:]},
+                        "done": False,
+                    },
+                    {
+                        "model": STUB_MODEL,
+                        "created_at": "2026-12-26T00:00:01Z",
+                        "message": {"role": "assistant", "content": ""},
+                        "done": True,
+                        "done_reason": "stop",
+                    },
+                ]
+                if message.get("tool_calls"):
+                    chunks[0]["message"] = {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": message["tool_calls"],
+                    }
+                    chunks[1]["message"] = {"role": "assistant", "content": ""}
+                self._send_ndjson(chunks)
+                return
             self._send_json(
                 {
                     "model": STUB_MODEL,
                     "created_at": "2026-12-26T00:00:01Z",
-                    "message": {
-                        "role": "assistant",
-                        "content": f"stub answer: I received your message about '{last}'.",
-                    },
+                    "message": message,
                     "done": True,
                     "done_reason": "stop",
                 }
@@ -103,13 +180,109 @@ class StubOllamaHandler(BaseHTTPRequestHandler):
                 )
                 return
             prompt = payload.get("prompt", "")
+            text = f"stub completion for: {prompt}"
+            if payload.get("stream"):
+                self._send_ndjson(
+                    [
+                        {
+                            "model": STUB_MODEL,
+                            "created_at": "2026-12-26T00:00:01Z",
+                            "response": text[:6],
+                            "done": False,
+                        },
+                        {
+                            "model": STUB_MODEL,
+                            "created_at": "2026-12-26T00:00:01Z",
+                            "response": text[6:],
+                            "done": False,
+                        },
+                        {
+                            "model": STUB_MODEL,
+                            "created_at": "2026-12-26T00:00:01Z",
+                            "response": "",
+                            "done": True,
+                            "done_reason": "stop",
+                        },
+                    ]
+                )
+                return
             self._send_json(
                 {
                     "model": STUB_MODEL,
                     "created_at": "2026-12-26T00:00:01Z",
-                    "response": f"stub completion for: {prompt}",
+                    "response": text,
                     "done": True,
                     "done_reason": "stop",
+                }
+            )
+        elif self.path == "/v1/chat/completions":
+            # Ollama also serves an OpenAI-compatible API; same stub
+            # answers, OpenAI shapes.
+            if payload.get("model") != STUB_MODEL:
+                self._send_json(
+                    {"error": {"message": f"model '{payload.get('model')}' not found"}},
+                    status=404,
+                )
+                return
+            last = ""
+            for message in payload.get("messages", []):
+                if message.get("role") == "user":
+                    last = message.get("content", "")
+            content = f"stub answer: I received your message about '{last}'."
+            if payload.get("stream"):
+                self._send_sse(
+                    [
+                        {
+                            "id": "chatcmpl-stub",
+                            "object": "chat.completion.chunk",
+                            "model": STUB_MODEL,
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "delta": {"role": "assistant", "content": content[:5]},
+                                    "finish_reason": None,
+                                }
+                            ],
+                        },
+                        {
+                            "id": "chatcmpl-stub",
+                            "object": "chat.completion.chunk",
+                            "model": STUB_MODEL,
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "delta": {"content": content[5:]},
+                                    "finish_reason": None,
+                                }
+                            ],
+                        },
+                        {
+                            "id": "chatcmpl-stub",
+                            "object": "chat.completion.chunk",
+                            "model": STUB_MODEL,
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "delta": {},
+                                    "finish_reason": "stop",
+                                }
+                            ],
+                        },
+                    ]
+                )
+                return
+            self._send_json(
+                {
+                    "id": "chatcmpl-stub",
+                    "object": "chat.completion",
+                    "model": STUB_MODEL,
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", "content": content},
+                            "finish_reason": "stop",
+                        }
+                    ],
                 }
             )
         else:
