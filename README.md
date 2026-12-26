@@ -191,18 +191,60 @@ export ZAMBO_LOCAL_ANCHOR=1
 export ZAMBO_API_KEY=<your Zambo access key>
 ```
 
-The wrapper then records the local receipt's id and `output_hash`
-through one Zambo job, and stores the returned Zambo receipt id on the
-local receipt under `anchor`. Only the receipt id and its output hash
-leave the machine, never the prompt, the output, or the receipt body. A
-failed anchor never blocks a local call: the failure is recorded on the
-receipt and the local receipt stands on its own.
+The wrapper then runs one Zambo job whose call carries the argument the
+live Zambo tool schema defines for exactly this purpose:
 
-Status, stated plainly: the anchor leg is built and unit-tested against
-a local stub of the Zambo MCP endpoint. It has not been verified against
-the live Zambo service, because no live access key was available when
-this version was built. Treat it as untested-live until you have run it
-against your own key.
+- `local_receipt_hash`: the local receipt's SHA-256 digest, its
+  `output_hash` in the `sha256:`-prefixed form the field accepts
+  (pattern `^(sha256:)?[a-fA-F0-9]{64}$`).
+
+What Zambo does with it, in the words of its own served field
+description: "Optional caller-reported local AER-1 receipt SHA-256.
+With an active Zambo key, the exact supplied digest is bound into this
+Zambo receipt's committed result and exposed on its public receipt.
+This records a cross-reference; Zambo does not validate or authenticate
+the local receipt."
+
+Read that carefully, because it defines exactly what the anchor is and
+is not:
+
+- It is a cross-reference. The Zambo receipt for the anchor job names
+  the local receipt's digest, and the local receipt names the Zambo
+  receipt id under `anchor`. Each points at the other.
+- The digest is caller-reported. Zambo takes the value it is given; it
+  does not fetch, validate, or authenticate the local receipt.
+- The binding is what makes the cross-reference tamper-evident.
+  Because the exact digest is bound into the Zambo receipt's committed
+  result, the pairing cannot be quietly rewritten afterwards: change
+  the local receipt and its digest no longer matches the digest the
+  Zambo receipt committed to. Anyone can check that pairing offline
+  against the local receipt, and online against the public Zambo
+  receipt.
+- It proves nothing about the local job beyond what the local receipt
+  itself proves. The anchor adds a second, independent record of the
+  digest, made at anchor time. It does not upgrade the local receipt
+  into a Zambo-issued one.
+
+The returned Zambo receipt id is stored on the local receipt under
+`anchor`, together with the digest that was sent and the relationship
+line above. Only the digest (as the field) and the local receipt id
+(in the job's text) leave the machine, never the prompt, the output, or
+the receipt body. A failed anchor never blocks a local call: the
+failure is recorded on the receipt and the local receipt stands on its
+own.
+
+Status, stated plainly: the `local_receipt_hash` field contract was
+verified first-hand against the live Zambo MCP tool list on
+2026-12-26: the field is served across the tools with the pattern and
+description quoted above, and the transport follows the live
+endpoint's rules (one JSON-RPC request per HTTP exchange, session id
+carried from the initialize exchange). The keyed live round trip, an
+anchor job run with an active Zambo key so the digest lands in a real
+Zambo receipt's committed result, has NOT been run from the build
+environment: no active key was available (the standing key on file is
+trial-expired). The leg is unit-tested against a local stub of the MCP
+endpoint speaking the same per-exchange protocol. Treat the live
+binding as untested until you have run it with your own active key.
 
 ## Worked example
 

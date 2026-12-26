@@ -10,7 +10,7 @@ The issuer of these receipts is the local operator, the machine owner.
 Zambo publishes the AER-1 format; Zambo does not issue these receipts.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from .ollama_client import ReceiptedOllama  # noqa: E402
 from .verify import verify_receipt  # noqa: E402
