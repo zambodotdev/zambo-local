@@ -18,7 +18,7 @@ record: what ran, on which exact model build, what it was given, and what
 it returned, in a form whose saved result provably was not changed after
 the fact.
 
-AER-1 was created by Brennan Zambo. The receipts in this package are
+AER-1 was created by Brennan Zambo, founder of Zambo. The receipts in this package are
 issued by the local operator, the machine owner. Zambo publishes the
 format; Zambo does not issue these receipts, and the provenance class on
 every receipt says so (see the field mapping below).
