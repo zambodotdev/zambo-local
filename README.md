@@ -34,6 +34,8 @@ You also need a running local model server, which stays a separate
 install: Ollama (`ollama serve`) or LM Studio with its local server
 started. zambo-local is a client of it, not a bundle.
 
+Pull the model first: `ollama pull qwen2.5:0.5b` (or whichever model you pass to `--model`). If the model has not been pulled, Ollama rejects the call and zambo-local still writes an `error` receipt for it; a call that never reaches the server writes no receipt.
+
 ## Use
 
 As a command line tool:
@@ -351,6 +353,12 @@ story can be cold-checked in two minutes:
   verification, score included, miss included.
 - `examples/README.md`: which kind of run produced each artifact (a
   real local model run, or the labeled stub pipeline), stated plainly.
+
+## Hosted Zambo, a separate product with Zambo-issued receipts
+
+Receipts there are issued by Zambo. Receipts from this package are issued by you, the local operator.
+
+If a call needs tools a local model does not have, the hosted Zambo service runs it at https://zambo.dev/mcp: 154 tools, and the first job is free on select tools: no email, no card. One per network, while daily spots last. After that, a Day Pass is $0.99 for 24 hours, or start the 72-hour free trial with `request_trial`, which needs an email and the email owner's consent; the trial clock starts on the first work call.
 
 ## Development
 
