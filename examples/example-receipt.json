@@ -1,0 +1,48 @@
+{
+  "id": "91fe72c2-e025-4eda-b7bb-1188c98a922f",
+  "receipt_schema_version": "0.4",
+  "created_at": "2026-12-26T12:48:43.636Z",
+  "tool": {
+    "name": "ollama_chat",
+    "scope": "local",
+    "version": "0.1.0"
+  },
+  "provenance_class": "EXECUTED BY ZAMBO-LOCAL",
+  "canonical_bytes": "eyJpbnB1dHMiOnsibWVzc2FnZXMiOlt7ImNvbnRlbnQiOiJJbiBvbmUgc2VudGVuY2UsIHdoYXQgaXMgYSB2ZXJpZmlhYmxlIHJlY2VpcHQ/Iiwicm9sZSI6InVzZXIifV0sIm1vZGVsIjoicXdlbjIuNTowLjViIiwib3B0aW9ucyI6eyJudW1fY3R4Ijo1MTIsInRlbXBlcmF0dXJlIjowfSwic3RyZWFtIjpmYWxzZX0sImlzc3Vlcl9jbGFpbXMiOnsicHJvdmVuYW5jZV9jbGFzcyI6IkVYRUNVVEVEIEJZIFpBTUJPLUxPQ0FMIn0sIm1vZGVsX2RpZ2VzdCI6InNoYTI1NjphOGIwYzUxNTc3MDEwYTI3OWQ5MzNkMTRjMmE4YWI0YjI2ODA3OWQ0NGM1Yzg4MzBjMGE5MzkwMGYxODI3YzY3Iiwib3V0cHV0cyI6IkEgdmVyaWZpYWJsZSByZWNlaXB0IGlzIGEgZG9jdW1lbnQgdGhhdCBjYW4gYmUgY2hlY2tlZCBhbmQgdmVyaWZpZWQgdG8gZW5zdXJlIGl0cyBhdXRoZW50aWNpdHkgYW5kIGFjY3VyYWN5LiIsInJlY2VpcHRfc2NoZW1hX3ZlcnNpb24iOiIwLjQiLCJ0b29sIjoib2xsYW1hX2NoYXQifQ==",
+  "output_hash": "sha256:85a6635f192f8e80713a53346e55ad6f751926845accb831cb2b1be10c07d7fe",
+  "input_hash": "sha256:bb2d0bbb94ca6a986daf215a356b28b4d36bb1f84581a056f36bb39978abe97c",
+  "verification_status": "verified",
+  "steps": [
+    {
+      "tool": "ollama_chat",
+      "status": "success",
+      "started_at": "2026-12-26T12:48:37.410Z",
+      "completed_at": "2026-12-26T12:48:43.636Z"
+    }
+  ],
+  "execution_context": {
+    "model": {
+      "name": "qwen2.5:0.5b",
+      "version": "494.03M",
+      "digest": "sha256:a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"
+    },
+    "source": "ollama at http://127.0.0.1:11434",
+    "framework": {
+      "name": "zambo-local",
+      "version": "0.1.0"
+    }
+  },
+  "negative_record": {
+    "not_checked": [
+      "output correctness: a receipt proves the saved result was not changed after the fact; it never proves the model's answer was right",
+      "model weights authenticity: the recorded digest is the manifest digest the local model server reported; the weights file on disk was not independently hashed by zambo-local",
+      "server identity: the wrapper trusts the model server answering at the configured endpoint",
+      "sampling reproducibility: generation used the runtime's sampling; the same prompt can produce different output on a later run"
+    ],
+    "not_run": [
+      "no digital signature was produced or checked: AER-1 core verification is a SHA-256 commitment check, not a signature check",
+      "no Zambo anchor was created: the optional anchor leg was off for this call"
+    ]
+  },
+  "metadata_hash": "sha256:08f493e95a23e7e070518b11d47b99f50e1f036a9358f89daab6bbaaf92453d6"
+}

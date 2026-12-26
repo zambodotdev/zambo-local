@@ -1,0 +1,19 @@
+receipt 91fe72c2-e025-4eda-b7bb-1188c98a922f
+tool ollama_chat 0.1.0 scope local
+provenance_class EXECUTED BY ZAMBO-LOCAL
+created_at 2026-12-26T12:48:43.636Z
+verdict: PASS, the record is internally consistent and the saved result matches its commitment
+checks:
+  [pass] structure: all core members are present and well formed
+  [pass] id_form: id is a lowercase, non-nil UUID
+  [pass] created_at: created_at is a real RFC 3339 date and time
+  [pass] canonical_base64: canonical_bytes is the canonical base64 spelling
+  [pass] canonical_utf8: canonical bytes decode as strict UTF-8
+  [pass] output_commitment: SHA-256 of the canonical bytes matches output_hash; the saved result was not changed
+  [pass] payload_consistency: committed payload agrees with the envelope members
+  [pass] metadata_binding: metadata_hash recomputes over the canonical metadata block; id, timestamp, tool, and output_hash are bound as recorded
+  [pass] input_commitment: input_hash reproduces from the committed inputs under the published byte layout
+  [pass] model_digest_binding: the model digest inside the output commitment matches the execution context
+execution_context (producer-asserted, surfaced as recorded, never upgraded): {"model": {"name": "qwen2.5:0.5b", "version": "494.03M", "digest": "sha256:a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67"}, "source": "ollama at http://127.0.0.1:11434", "framework": {"name": "zambo-local", "version": "0.1.0"}}
+negative_record (producer-asserted): {"not_checked": ["output correctness: a receipt proves the saved result was not changed after the fact; it never proves the model's answer was right", "model weights authenticity: the recorded digest is the manifest digest the local model server reported; the weights file on disk was not independently hashed by zambo-local", "server identity: the wrapper trusts the model server answering at the configured endpoint", "sampling reproducibility: generation used the runtime's sampling; the same prompt can produce different output on a later run"], "not_run": ["no digital signature was produced or checked: AER-1 core verification is a SHA-256 commitment check, not a signature check", "no Zambo anchor was created: the optional anchor leg was off for this call"]}
+note: verification proves the saved result was not changed after the fact. It never proves the result was correct.
